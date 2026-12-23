@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQL ER Diagram - SQL 转 ER 图工具</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/monokai.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+</head>
+<body>
+    <div id="app">
+        <header class="toolbar" id="toolbar">
+            <div class="toolbar-left">
+                <div class="logo">
+                    <i class="fas fa-project-diagram"></i>
+                    <span>SQL ER Diagram</span>
+                </div>
+            </div>
+            <div class="toolbar-center">
+                <button class="btn btn-primary" id="btnGenerate" title="生成 ER 图 (Cmd+Enter)">
+                    <i class="fas fa-magic"></i>
+                    <span>生成 ER 图</span>
+                </button>
+                <button class="btn btn-secondary" id="btnLayout" title="自动布局 (Cmd+L)">
+                    <i class="fas fa-sitemap"></i>
+                    <span>自动布局</span>
+                </button>
+                <div class="divider"></div>
+                <div class="view-toggle">
+                    <button class="btn btn-icon view-btn active" id="btnViewNetwork" title="网状图视图">
+                        <i class="fas fa-project-diagram"></i>
+                    </button>
+                    <button class="btn btn-icon view-btn" id="btnViewTable" title="表格卡片视图">
+                        <i class="fas fa-table"></i>
+                    </button>
+                </div>
+                <div class="divider"></div>
+                <button class="btn btn-icon" id="btnUndo" title="撤销 (Cmd+Z)" disabled>
+                    <i class="fas fa-undo"></i>
+                </button>
+                <button class="btn btn-icon" id="btnRedo" title="重做 (Cmd+Shift+Z)" disabled>
+                    <i class="fas fa-redo"></i>
+                </button>
+            </div>
+            <div class="toolbar-right">
+                <div class="theme-selector">
+                    <button class="btn btn-secondary" id="btnTheme" title="配色主题">
+                        <i class="fas fa-palette"></i>
+                        <span>主题</span>
+                    </button>
+                    <div class="dropdown-menu" id="themeMenu">
+                        <div class="dropdown-item active" data-theme="apple-light">
+                            <span class="theme-swatch" style="background: #007AFF;"></span>
+                            <span>Apple Light</span>
+                            <i class="fas fa-check check-icon"></i>
+                        </div>
+                        <div class="dropdown-item" data-theme="midnight">
+                            <span class="theme-swatch" style="background: #5E5CE6;"></span>
+                            <span>Midnight</span>
+                            <i class="fas fa-check check-icon"></i>
+                        </div>
+                        <div class="dropdown-item" data-theme="forest">
+                            <span class="theme-swatch" style="background: #34C759;"></span>
+                            <span>Forest</span>
+                            <i class="fas fa-check check-icon"></i>
+                        </div>
+                        <div class="dropdown-item" data-theme="sunset">
+                            <span class="theme-swatch" style="background: #FF9500;"></span>
+                            <span>Sunset</span>
+                            <i class="fas fa-check check-icon"></i>
+                        </div>
+                        <div class="dropdown-item" data-theme="monochrome">
+                            <span class="theme-swatch" style="background: #1D1D1F;"></span>
+                            <span>Monochrome</span>
+                            <i class="fas fa-check check-icon"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="export-dropdown">
+                    <button class="btn btn-secondary" id="btnExport" title="导出">
+                        <i class="fas fa-download"></i>
+                        <span>导出</span>
+                    </button>
+                    <div class="dropdown-menu" id="exportMenu">
+                        <div class="dropdown-item" data-export="png-all">
+                            <i class="fas fa-file-image"></i>
+                            <span>导出全部 (PNG)</span>
+                        </div>
+                        <div class="dropdown-item" data-export="svg-all">
+                            <i class="fas fa-file-code"></i>
+                            <span>导出全部 (SVG)</span>
+                        </div>
+                        <div class="dropdown-item" data-export="png-selected">
+                            <i class="fas fa-object-group"></i>
+                            <span>导出选中表...</span>
+                        </div>
+                        <div class="divider"></div>
+                        <div class="dropdown-item" data-export="clipboard">
+                            <i class="fas fa-clipboard"></i>
+                            <span>复制到剪贴板</span>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn btn-icon" id="btnGrid" title="显示/隐藏网格">
+                    <i class="fas fa-th"></i>
+                </button>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <aside class="editor-panel" id="editorPanel">
+                <div class="editor-toolbar">
+                    <select class="select-input" id="dialectSelect" title="SQL 方言">
+                        <option value="mysql">MySQL</option>
+                        <option value="postgresql">PostgreSQL</option>
+                        <option value="sqlite">SQLite</option>
+                    </select>
+                    <button class="btn btn-sm" id="btnFormat" title="格式化 SQL">
+                        <i class="fas fa-indent"></i>
+                    </button>
+                    <button class="btn btn-sm" id="btnClear" title="清空">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                    <button class="btn btn-sm" id="btnExample" title="加载示例">
+                        <i class="fas fa-lightbulb"></i>
+                        <span>示例</span>
+                    </button>
+                </div>
+                <div class="editor-container" id="editorContainer">
+                    <textarea id="sqlInput"></textarea>
+                </div>
+                <div class="error-panel" id="errorPanel" style="display: none;">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <span id="errorMessage"></span>
+                </div>
+
+                <div class="table-list-container">
+                    <div class="table-list-header">
+                        <span>表列表</span>
+                        <div class="table-list-actions">
+                            <input type="text" class="search-input" id="tableSearch" placeholder="搜索表...">
+                            <button class="btn btn-xs" id="btnSelectAll" title="全选">
+                                <i class="fas fa-check-double"></i>
+                            </button>
+                            <button class="btn btn-xs" id="btnDeselectAll" title="取消全选">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="table-list" id="tableList">
+                        <div class="empty-hint">解析 SQL 后显示表列表</div>
+                    </div>
+                </div>
+            </aside>
+
+            <div class="resizer" id="resizer"></div>
+
+            <section class="canvas-panel" id="canvasPanel">
+                <div class="canvas-wrapper" id="canvasWrapper">
+                    <svg class="relations-layer" id="relationsLayer"></svg>
+                    <div class="tables-layer" id="tablesLayer"></div>
+                </div>
+
+                <div class="canvas-controls" id="canvasControls">
+                    <button class="control-btn" id="btnZoomIn" title="放大">
+                        <i class="fas fa-plus"></i>
+                    </button>
+                    <button class="control-btn" id="btnZoomOut" title="缩小">
+                        <i class="fas fa-minus"></i>
+                    </button>
+                    <div class="zoom-level" id="zoomLevel">100%</div>
+                    <button class="control-btn" id="btnFitView" title="适应画布">
+                        <i class="fas fa-expand"></i>
+                    </button>
+                    <button class="control-btn" id="btnResetZoom" title="1:1">
+                        <i class="fas fa-compress-arrows-alt"></i>
+                    </button>
+                </div>
+
+                <div class="empty-state" id="emptyState">
+                    <i class="fas fa-database empty-icon"></i>
+                    <h3>输入 SQL 语句开始</h3>
+                    <p>在左侧输入 CREATE TABLE 语句，点击「生成 ER 图」按钮</p>
+                    <button class="btn btn-primary" id="btnLoadExample">
+                        <i class="fas fa-lightbulb"></i>
+                        <span>加载示例 SQL</span>
+                    </button>
+                </div>
+            </section>
+        </main>
+
+        <div class="modal-overlay" id="exportModal">
+            <div class="modal">
+                <div class="modal-header">
+                    <h3>导出选中表</h3>
+                    <button class="modal-close" id="closeExportModal">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="export-options">
+                        <div class="option-group">
+                            <label>导出格式</label>
+                            <div class="radio-group">
+                                <label class="radio-label">
+                                    <input type="radio" name="exportFormat" value="png" checked>
+                                    <span>PNG 图片</span>
+                                </label>
+                                <label class="radio-label">
+                                    <input type="radio" name="exportFormat" value="svg">
+                                    <span>SVG 矢量图</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="option-group" id="pngOptions">
+                            <label>分辨率</label>
+                            <div class="radio-group">
+                                <label class="radio-label">
+                                    <input type="radio" name="exportScale" value="1" checked>
+                                    <span>1x (标准)</span>
+                                </label>
+                                <label class="radio-label">
+                                    <input type="radio" name="exportScale" value="2">
+                                    <span>2x (Retina)</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="option-group">
+                            <label>背景</label>
+                            <div class="radio-group">
+                                <label class="radio-label">
+                                    <input type="radio" name="exportBg" value="theme" checked>
+                                    <span>主题背景</span>
+                                </label>
+                                <label class="radio-label">
+                                    <input type="radio" name="exportBg" value="white">
+                                    <span>白色</span>
+                                </label>
+                                <label class="radio-label">
+                                    <input type="radio" name="exportBg" value="transparent">
+                                    <span>透明</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="option-group">
+                        <label>选择要导出的表</label>
+                        <div class="table-select-actions">
+                            <button class="btn btn-sm" id="btnSelectAllTables">全选</button>
+                            <button class="btn btn-sm" id="btnSelectRelated">选中关联表</button>
+                            <button class="btn btn-sm" id="btnDeselectAllTables">取消全选</button>
+                        </div>
+                        <div class="table-select-list" id="tableSelectList"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" id="cancelExport">取消</button>
+                    <button class="btn btn-primary" id="confirmExport">
+                        <i class="fas fa-download"></i>
+                        <span>导出</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="toast-container" id="toastContainer"></div>
+
+        <div class="context-menu" id="contextMenu">
+            <div class="context-item" data-action="export-table">
+                <i class="fas fa-download"></i>
+                <span>导出此表</span>
+            </div>
+            <div class="context-item" data-action="hide-table">
+                <i class="fas fa-eye-slash"></i>
+                <span>隐藏此表</span>
+            </div>
+            <div class="context-item" data-action="highlight-relations">
+                <i class="fas fa-project-diagram"></i>
+                <span>高亮关联表</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="js/themes.js"></script>
+    <script src="js/sqlParser.js"></script>
+    <script src="js/layout.js"></script>
+    <script src="js/export.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
